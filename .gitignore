@@ -1,0 +1,16 @@
+# User images, machine paths and generated output
+*.bmp
+*.webp
+*.png
+*.jpg
+*.jpeg
+*.exe
+*.lnk
+*.pyc
+__pycache__/
+images.json
+original-settings.json
+*verification.json
+error.txt
+picker-*/
+.venv/
