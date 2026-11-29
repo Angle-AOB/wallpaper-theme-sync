@@ -14,3 +14,7 @@ original-settings.json
 error.txt
 picker-*/
 .venv/
+build/
+dist/
+release/
+*.spec

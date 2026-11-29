@@ -7,12 +7,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageOps, ImageTk
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
 EXE = ROOT / 'WallpaperThemeSync.exe'
 kernel = ctypes.WinDLL('kernel32', use_last_error=True)
 kernel.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
@@ -48,7 +49,7 @@ def apply_images(light, dark):
         acquired = False
         try:
             if running:
-                subprocess.run([str(EXE), '--stop'], check=True, timeout=5)
+                subprocess.run([str(EXE), '--stop'], check=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
                 wait = kernel.WaitForSingleObject(mutex, 5000)
                 acquired = wait in (0, 0x80)
                 if not acquired:
@@ -83,8 +84,8 @@ def apply_images(light, dark):
 def show_picker(smoke_test=False):
     window = tk.Tk()
     window.title('深浅色壁纸设置')
-    window.geometry('760x510')
-    window.minsize(660, 440)
+    window.geometry('760x620')
+    window.minsize(660, 580)
     frame = ttk.Frame(window, padding=18)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text='选择两张图片，点击“应用”即可生效。', font=('Microsoft YaHei UI', 12)).pack(anchor='w')
@@ -122,6 +123,8 @@ def show_picker(smoke_test=False):
                 update_preview(which)
         ttk.Button(row, text='选择图片…', command=choose).pack(side='left', padx=(8, 0))
         update_preview(mode)
+    auto_start = tk.BooleanVar(value=not manifest_path.exists())
+    ttk.Checkbutton(frame, text='启用登录自启，并立即启动壁纸跟随', variable=auto_start).pack(anchor='w', pady=4)
     status = tk.StringVar(value='壁纸布局沿用 Windows 的当前设置。预览显示完整图片。')
     ttk.Label(frame, textvariable=status).pack(anchor='w', pady=8)
 
@@ -131,18 +134,34 @@ def show_picker(smoke_test=False):
         window.update_idletasks()
         try:
             apply_images(paths['light'].get(), paths['dark'].get())
+            if auto_start.get():
+                result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                    '-File', str(ROOT / 'Enable.ps1')], capture_output=True, timeout=15,
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+                if result.returncode:
+                    raise RuntimeError('图片已保存，但启用自启失败：' + result.stderr.decode(errors='replace'))
         except Exception as error:
             messagebox.showerror('未能应用', str(error), parent=window)
             status.set('应用失败。请检查图片路径；已有图片会在写入失败时恢复。')
         else:
-            status.set('已保存。正在运行的监听程序已重启，登录自启设置保持不变。')
-            messagebox.showinfo('已保存', '两张壁纸已更新。若监听程序处于停用状态，新图片会在下次启动时生效。', parent=window)
+            if auto_start.get():
+                status.set('已保存，已启动壁纸跟随并启用登录自启。')
+            else:
+                status.set('已保存。正在运行的监听程序已重启，自启设置保持不变。')
+            messagebox.showinfo('已保存', status.get(), parent=window)
         finally:
             button.configure(state='normal')
     button = ttk.Button(frame, text='应用', command=apply)
     button.pack(side='right', padx=5)
     ttk.Button(frame, text='关闭', command=window.destroy).pack(side='right', padx=5)
     if smoke_test:
+        with tempfile.TemporaryDirectory(prefix='wallpaper-codecs-') as temporary:
+            for extension in ('webp', 'png', 'jpg', 'bmp'):
+                sample = Path(temporary) / ('sample.' + extension)
+                Image.new('RGB', (24, 16), 'white').save(sample)
+                with Image.open(sample) as image:
+                    image.load()
+                    ImageTk.PhotoImage(image)
         window.after(300, window.destroy)
     window.mainloop()
 
@@ -150,8 +169,11 @@ def show_picker(smoke_test=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--apply', nargs=2, metavar=('LIGHT', 'DARK'))
+    parser.add_argument('--smoke-test', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.apply:
-        print(json.dumps(apply_images(*args.apply), ensure_ascii=True))
+        report = apply_images(*args.apply)
+        if sys.stdout is not None:
+            print(json.dumps(report, ensure_ascii=True))
     else:
-        show_picker()
+        show_picker(smoke_test=args.smoke_test)

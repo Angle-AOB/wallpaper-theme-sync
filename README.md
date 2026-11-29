@@ -20,7 +20,21 @@ Windows 10 / 11 当前用户桌面会话；已在 Windows build 26300 上验证�
 
 编译需要 MinGW-w64 GCC。图形选图需要 Python 3.10+、Tkinter 和 Pillow。Python 仅供选图时使用，后台原生监听程序不依赖 Python、.NET 或第三方运行库。
 
-## 构建与安装
+## 直接安装（推荐）
+
+从 GitHub Releases 下载 `wallpaper-theme-sync-v0.1.0-windows-x64.zip`，解压整个文件夹后双击 `Install.cmd`。独立包自带选图工具所需运行环境，无需安装 Python，也无需管理员权限。必须保留 `_internal` 目录。
+
+1. 安装后会打开选图窗口；也可使用桌面的 `Wallpaper Settings` 快捷方式。
+2. 选择浅色和深色图片，保留“启用登录自启，并立即启动壁纸跟随”选中，点击“应用”。
+3. 以后打开同一快捷方式更换图片。关闭窗口后仅原生监听程序留在后台。
+
+默认安装到 `%LOCALAPPDATA%\\WallpaperThemeSync`。安装脚本拒绝覆盖已有目录；升级前先停用旧版本并备份安装目录和配置，再将旧目录移走后安装。包内不附带壁纸。
+
+双击安装目录的 `Disable.cmd` 停止并取消自启，`Enable.cmd` 恢复。卸载前先停用、在 Windows 中选择其他壁纸，再删除安装目录及自己创建的设置快捷方式。
+
+发布包未进行代码签名，Windows 可能显示来源提示。`SHA256SUMS.txt` 提供 ZIP 的 SHA-256；可用 `Get-FileHash -Algorithm SHA256` 核对。校验和用于检查下载完整性。
+
+## 从源码构建与安装
 
 在 PowerShell 中执行，替换编译器和 Python 路径为自己的环境：
 
@@ -33,14 +47,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -Python python
 默认安装到 `%LOCALAPPDATA%\WallpaperThemeSync`，安装脚本拒绝覆盖已有目录。Python 参数也可以是某个已安装解释器的完整路径。安装目录应处于正常用户可访问的位置，避免使用受限的临时目录。
 
 1. 打开安装目录中的 `Wallpaper Settings.lnk`。
-2. 分别选择两张图片并点击“应用”。初次应用只保存配置。
-3. 启用监听及登录自启：
+2. 分别选择两张图片并点击“应用”。默认会启用监听及自启；取消勾选则只保存配置。
+3. 也可以单独启用监听及登录自启：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\WallpaperThemeSync\Enable.ps1"
 ```
 
 以后使用同一快捷方式更换图片。关闭选图窗口后没有额外后台脚本。预览显示完整图片；实际桌面沿用 Windows 的“填充”等布局，竖幅图片可能被裁切。
+
+## 构建发行包
+
+在 Windows x64 Python 环境中运行：
+
+```powershell
+python -m pip install -r requirements-build.txt
+python build_release.py --version 0.1.0 --compiler gcc
+```
+
+脚本构建原生监听器，并用 PyInstaller 目录模式打包选图工具，输出 `release/` 中的 ZIP 和 `SHA256SUMS.txt`。包内包含运行依赖和第三方许可。构建结果不包含个人图片和配置。
 
 ## 停止和移除
 
